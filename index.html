@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+
+  <title>Spatial PIN Pad 3D with 2D Baseline</title>
+  <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+</head>
+<body>
+
+  <a-scene vr-mode-ui="enabled: true">
+
+      <!-- 预加载音频资源 -->
+      <a-assets>
+        <audio id="clickAudio"
+               src="https://interactive-examples.mdn.mozilla.net/media/examples/t-rex-roar.mp3"
+               preload="auto"
+               crossorigin="anonymous"></audio>  <!-- 修改：使用 MDN 示例音频替换点击音效链接 -->
+
+        <audio id="successAudio"
+               src="https://interactive-examples.mdn.mozilla.net/media/examples/sea.mp3"
+               preload="auto"
+               crossorigin="anonymous"></audio>  <!-- 修改：使用 MDN 示例音频替换成功音效链接 -->
+      </a-assets>
+
+      <!-- 使用预加载资源引用 -->
+      <a-sound id="clickSfx"   src="#clickAudio"   autoplay="false"></a-sound>
+      <a-sound id="successSfx" src="#successAudio" autoplay="false"></a-sound>
+
+      <a-sky color="#222"></a-sky>
+      <a-plane rotation="-90 0 0" width="50" height="50" color="#333"></a-plane>
+
+
+
+        <!-- Introduction Screen -->
+    <a-entity id="introScreen">
+      <a-plane position="0 2.3 -2" width="3.5" height="2.5" color="#111" opacity="0.95"></a-plane>
+      <a-text value="Welcome to the VR PIN Entry Experiment!"
+              position="0 3 -1.99" align="center" width="3.5" color="#FFD700"></a-text>
+      <a-text value="You will enter your PIN (0317) by gaze only.\n"
+              position="0 2.7 -1.99" align="center" width="2.5" color="#fff"></a-text>
+      <a-text value="There are 3 modes:\n"
+              position="0 2.5 -1.99" align="center" width="2.5" color="#fff"></a-text>
+      <a-text value="- Spatial Fixed: digits stay in fixed 3D positions.\n"
+              position="0 2.3 -1.99" align="center" width="2.5" color="#fff"></a-text>
+      <a-text value="- Spatial Dynamic: digits reshuffle after each input.\n"
+              position="0 2.1 -1.99" align="center" width="2.5" color="#fff"></a-text>
+      <a-text value="- 2D Baseline: flat 2D keypad like phone/ATM.\n"
+              position="0 1.9 -1.99" align="center" width="2.5" color="#fff"></a-text>
+      <a-text value="Gaze at a digit for 2 seconds to select it.\nUse Delete to remove, Confirm to submit.\nYour time and actions will be recorded."
+              position="0 1.6 -1.99" align="center" width="2.5" color="#ccc"></a-text>
+
+      <!-- Confirm Button to enter mode selection -->
+      <a-box id="startBtn" position="0 0.6 -2" width="1.2" height="0.4" depth="0.05" color="#4CAF50">
+        <a-text value="Enter VR Mode" align="center" color="#fff" position="0 0 0.03" width="2" look-at="#camera"></a-text>
+      </a-box>
+
+
+    </a-entity>
+
+
+    <a-light type="ambient" color="#bbb"></a-light>
+    <a-light type="directional" color="#fff" position="0 10 5"></a-light>
+
+    <!-- Camera & Cursor -->
+    <a-entity id="camera" camera look-controls position="0 1.6 0">
+      <a-cursor fuse="true" fuse-timeout="2000" color="yellow"></a-cursor>
+    </a-entity>
+
+
+
+    <!-- 错误提示弹窗 -->
+    <a-entity id="errorPopup" visible="false" position="0 0 -2">
+      <a-plane position="0 1.6 -2" width="2" height="1" color="#F44336" opacity="0.9"></a-plane>
+      <a-text value="Incorrect PIN! Try again." color="#fff" width="3" align="center" position="0 1.6 -1.99"></a-text>
+    </a-entity>
+
+
+
+    <!-- Mode Selection -->
+    <a-entity id="modeSelection">
+      <a-text id="mainTitle" value="Select 3D Mode" position="0 2.9 -2" align="center" width="4" color="#fff"></a-text>
+      <a-box id="fixedBtn"    position="-1.5 2.3 -2" width="1.2" height="0.5" depth="0.5" color="#66BB6A">
+        <a-text value="Spatial Fixed"   align="center" width="3" position="0 0 0.3" color="#fff"></a-text>
+      </a-box>
+      <a-box id="baselineBtn" position=" 0 2.3 -2" width="1.2" height="0.5" depth="0.5" color="#42A5F5">
+        <a-text value="2D Baseline"      align="center" width="3" position="0 0 0.3" color="#fff"></a-text>
+      </a-box>
+      <a-box id="dynamicBtn"  position=" 1.5 2.3 -2" width="1.2" height="0.5" depth="0.5" color="#EF5350">
+        <a-text value="Spatial Dynamic" align="center" width="3" position="0 0 0.3" color="#fff"></a-text>
+      </a-box>
+    </a-entity>
+
+    <!-- PIN Pad Section -->
+    <a-entity id="pinpadSection" visible="false">
+      <a-text id="mode"   value=""     position="0 2.5 -1.5" align="center" color="red"  width="3"></a-text>
+      <a-text id="status" value="PIN: " position="0 2.3 -1.5" align="center" color="#fff" width="3"></a-text>
+      <a-entity id="pinpad"></a-entity>
+
+      <a-box id="deleteBtn"  position="-0.6 2.0 -1.5" width="0.5" height="0.25" depth="0.05" color="#FF9800">
+        <a-text value="Delete"  align="center" baseline="center" color="#fff" width="2.5" position="0 0 0.03" look-at="#camera"></a-text>
+      </a-box>
+      <a-box id="confirmBtn" position=" 0.6 2.0 -1.5" width="0.5" height="0.25" depth="0.05" color="#2196F3">
+        <a-text value="Confirm" align="center" baseline="center" color="#fff" width="2.5" position="0 0 0.03" look-at="#camera"></a-text>
+      </a-box>
+    </a-entity>
+
+    <!-- Confirmation Popup -->
+    <a-entity id="confirmPopup" visible="false">
+      <a-plane position="0 1.5 -2" width="2.5" height="1.5" color="#FFF" opacity="0.95"></a-plane>
+      <a-text value="Save experiment log?" position="0 2.0 -1.99" align="center" width="4" color="#000"></a-text>
+      <a-text id="popupMode"  value="" position="0 1.8 -1.99" align="center" width="3" color="#000"></a-text>
+      <a-text id="popupTime"  value="" position="0 1.6 -1.99" align="center" width="3" color="#000"></a-text>
+      <a-text id="popupDeletes" value="" position="0 1.4 -1.99" align="center" width="3" color="#000"></a-text>
+      <a-box id="yesBtn" position="-0.5 1.1 -2" width="0.5" height="0.25" depth="0.05" color="#4CAF50">
+        <a-text value="YES" align="center" color="#fff" position="0 0 0.03" look-at="#camera"></a-text>
+      </a-box>
+      <a-box id="noBtn"  position=" 0.5 1.1 -2" width="0.5" height="0.25" depth="0.05" color="#F44336">
+        <a-text value="NO"  align="center" color="#fff" position="0 0 0.03" look-at="#camera"></a-text>
+      </a-box>
+    </a-entity>
+
+  </a-scene>
+
+  <!-- Export CSV button -->
+  <button id="exportBtn" style="position:absolute; top:10px; left:10px; z-index:1000; padding:8px;">Export CSV</button>
+
+  <script>
+    const targetPIN = "0317";  // 设定实验目标 PIN
+    const labels = ['1','2','3','4','5','6','7','8','9','0'];
+
+    const fixedPositions3D = [
+      {x:0.5,y:1.6,z:-1.5}, {x:1.2,y:1.6,z:-1.2},
+      {x:1.5,y:1.6,z:0},   {x:1.2,y:1.6,z:1.2},
+      {x:0,  y:1.6,z:1.5}, {x:-1.2,y:1.6,z:1.2},
+      {x:-1.5,y:1.6,z:0},  {x:-1.2,y:1.6,z:-1.2},
+      {x:0.8,y:2.0,z:0},   {x:-0.8,y:2.0,z:0}
+    ];
+
+    let isDynamic  = false;
+    let isBaseline = false;
+    let inputPIN   = '';
+    let startTime  = 0;
+    let buttons    = [];
+    let deleteCount = 0;    // 新增：删除次数统计
+    let logs = [];          // 存储所有实验记录
+    let lastLog = {};       // 本次实验数据临时记录
+
+    const modeSel       = document.getElementById('modeSelection');
+    const pinpadSection = document.getElementById('pinpadSection');
+    const introScreen   = document.getElementById('introScreen');
+    const startBtn      = document.getElementById('startBtn');
+
+    modeSel.setAttribute('visible', false);
+    introScreen.setAttribute('visible', true);
+
+
+
+
+    const pinpad        = document.getElementById('pinpad');
+    const modeText      = document.getElementById('mode');
+    const status        = document.getElementById('status');
+    const deleteBtn     = document.getElementById('deleteBtn');
+    const confirmBtn    = document.getElementById('confirmBtn');
+    const confirmPopup  = document.getElementById('confirmPopup');
+    const exportBtn     = document.getElementById('exportBtn');
+
+    const errorPopup    = document.getElementById('errorPopup');
+
+    function playClickSound() {
+
+      const s = document.querySelector('#clickSfx');
+      if (s && s.components && s.components.sound) {
+        s.components.sound.playSound();
+      }
+    }
+
+
+    function setHighlight(id) {
+      ['fixedBtn','baselineBtn','dynamicBtn'].forEach(btn=>{
+        const col = btn==='fixedBtn'? '#66BB6A'
+                  : btn==='baselineBtn'? '#42A5F5'
+                  : '#EF5350';
+        document.getElementById(btn).setAttribute('color',col);
+      });
+      if (id) {
+        const hl = id==='fixedBtn'? '#A5D6A7'
+                 : id==='baselineBtn'? '#90CAF9'
+                 : '#EF9A9A';
+        document.getElementById(id).setAttribute('color', hl);
+      }
+    }
+
+        // gaze hover + click to enter experiment
+    addHoverEffect(startBtn);
+
+
+    startBtn.addEventListener('click', () => {
+      const clickSfx = document.querySelector('#clickSfx');
+      const successSfx = document.querySelector('#successSfx');
+
+      // 检查 sound 组件是否初始化完成，再播放
+      if (clickSfx && clickSfx.components && clickSfx.components.sound) {
+        clickSfx.components.sound.playSound();
+      }
+      if (successSfx && successSfx.components && successSfx.components.sound) {
+        successSfx.components.sound.playSound();
+      }
+
+      playClickSound();  // 继续播放按钮音效
+      introScreen.setAttribute('visible', false);
+      modeSel.setAttribute('visible', true);
+    });
+
+
+
+    ['fixedBtn','baselineBtn','dynamicBtn'].forEach(id => {
+      const el = document.getElementById(id);
+      el.addEventListener('mouseenter', () => setHighlight(id));
+      el.addEventListener('mouseleave', () => setHighlight(null));
+      el.addEventListener('click', () => {
+        playClickSound();
+        if (id==='fixedBtn')    startPINPad('fixed');
+        if (id==='baselineBtn') startPINPad('baseline');
+        if (id==='dynamicBtn')  startPINPad('dynamic');
+      });
+    });
+
+    ['deleteBtn','confirmBtn','yesBtn','noBtn'].forEach(id=>{
+      addHoverEffect(document.getElementById(id));
+    });
+
+    deleteBtn.addEventListener('click',()=>{
+      if (!inputPIN) return;
+      inputPIN = inputPIN.slice(0,-1);
+      status.setAttribute('value','PIN: '+inputPIN);
+      deleteCount++;
+      playClickSound();
+    });
+
+
+
+
+    confirmBtn.addEventListener('click', () => {
+      if (inputPIN.length < 4) return;
+      playClickSound();
+      if (inputPIN !== targetPIN) {
+        showErrorPopup();
+        return;
+      }
+
+      const s = document.querySelector('#successSfx');
+      if (s && s.components && s.components.sound) {
+        s.components.sound.playSound();
+      }
+
+      showPopup(Date.now() - startTime);
+    });
+
+
+
+
+
+
+
+    ['yesBtn','noBtn'].forEach(id=>{
+      document.getElementById(id).addEventListener('click',()=>{
+        playClickSound();
+        if (id==='yesBtn') {
+          // 保存本次实验数据到 logs
+          logs.push({...lastLog});
+        }
+        confirmPopup.setAttribute('visible',false);
+        pinpad.setAttribute('visible',true);
+        deleteBtn.setAttribute('visible',true);
+        confirmBtn.setAttribute('visible',true);
+        pinpadSection.setAttribute('visible',false);
+        modeSel.setAttribute('visible',true);
+      });
+    });
+
+    function startPINPad(mode) {
+      isDynamic  = (mode==='dynamic');
+      isBaseline = (mode==='baseline');
+      inputPIN   = '';
+      deleteCount = 0;
+      lastLog = {
+        mode: isBaseline ? 'Baseline 2D' : isDynamic ? 'Dynamic' : 'Fixed',
+        timeMs: 0,
+        deletes: 0,
+        timestamp: new Date().toISOString()
+      };
+      modeText.setAttribute('value',
+        `Mode: ${lastLog.mode}`
+      );
+      modeSel.setAttribute('visible',false);
+      pinpadSection.setAttribute('visible',true);
+      status.setAttribute('value','PIN: ');
+      startTime = Date.now();
+
+      if (isBaseline) {
+        modeText.setAttribute('position','0 3.0 -1.5');
+        status.setAttribute('position','0 2.8 -1.5');
+        deleteBtn.setAttribute('position','-0.5 0.5 -1.5');
+        confirmBtn.setAttribute('position',' 0.5 0.5 -1.5');
+      } else {
+        modeText.setAttribute('position','0 2.5 -1.5');
+        status.setAttribute('position','0 2.3 -1.5');
+        deleteBtn.setAttribute('position','-0.6 2.0 -1.5');
+        confirmBtn.setAttribute('position','0.6 2.0 -1.5');
+      }
+
+      buildPINPad(isBaseline);
+    }
+
+    function buildPINPad(isBaselineFlag) {
+      pinpad.innerHTML = '';
+      buttons = [];
+
+      if (isBaselineFlag) {
+        const grid = [
+          ['1','2','3'],
+          ['4','5','6'],
+          ['7','8','9'],
+          ['','0','']
+        ];
+        const yOffset = 0.3;
+        grid.forEach((row, r) => {
+          row.forEach((val, c) => {
+            if (!val) return;
+            const plane = document.createElement('a-plane');
+            plane.setAttribute('width','0.35');
+            plane.setAttribute('height','0.35');
+            plane.setAttribute('color','#4CC3D9');
+            plane.setAttribute(
+              'position',
+              `${-0.5 + c * 0.5} ${2.0 + yOffset - r * 0.6} -1.5`
+            );
+            plane.setAttribute('rotation','0 0 0');
+            addHoverEffect(plane);
+
+            const text = document.createElement('a-text');
+            text.setAttribute('value',val);
+            text.setAttribute('align','center');
+            text.setAttribute('color','#000');
+            text.setAttribute('width','2');
+            text.setAttribute('position','0 0 0.01');
+            plane.appendChild(text);
+
+            plane.addEventListener('click', () => onKeyPress(val));
+            pinpad.appendChild(plane);
+            buttons.push(plane);
+          });
+        });
+      } else {
+        const positions = isDynamic
+          ? shuffleArray(fixedPositions3D.slice())
+          : fixedPositions3D;
+        positions.forEach((pos,i) => {
+          const box = document.createElement('a-box');
+          box.setAttribute('width','0.3');
+          box.setAttribute('height','0.3');
+          box.setAttribute('depth','0.3');
+          box.setAttribute('color','#4CC3D9');
+          box.setAttribute('position',`${pos.x} ${pos.y} ${pos.z}`);
+          addHoverEffect(box);
+          const faces = [
+            {rot:'0 0 0',posOffset:[0,0,0.151]},
+            {rot:'0 180 0',posOffset:[0,0,-0.151]},
+            {rot:'0 90 0',posOffset:[0.151,0,0]},
+            {rot:'0 -90 0',posOffset:[-0.151,0,0]},
+            {rot:'90 0 0',posOffset:[0,-0.151,0]},
+            {rot:'-90 0 0',posOffset:[0,0.151,0]}
+          ];
+          faces.forEach(face => {
+            const f = document.createElement('a-plane');
+            f.setAttribute('width','0.28');
+            f.setAttribute('height','0.28');
+            f.setAttribute('color','#4CC3D9');
+            f.setAttribute('position',
+              `${face.posOffset[0]} ${face.posOffset[1]} ${face.posOffset[2]}`
+            );
+            f.setAttribute('rotation',face.rot);
+            f.setAttribute('material','side: double');
+            const t = document.createElement('a-text');
+            t.setAttribute('value',labels[i]);
+            t.setAttribute('align','center');
+            t.setAttribute('color','#000');
+            t.setAttribute('width','2');
+            t.setAttribute('position','0 0 0.01');
+            t.setAttribute('look-at','#camera');
+            f.appendChild(t);
+            box.appendChild(f);
+          });
+          box.addEventListener('click', () => onKeyPress(labels[i]));
+          pinpad.appendChild(box);
+          buttons.push(box);
+        });
+      }
+    }
+
+    function onKeyPress(d) {
+
+      if (inputPIN.length < 4) {
+        inputPIN += d;
+        status.setAttribute('value','PIN: '+inputPIN);
+        playClickSound();
+        if (isDynamic) shuffleAndRearrange();
+
+         if (inputPIN.length === 4 && inputPIN === targetPIN) {
+          const s = document.querySelector('#successSfx');
+          if (s && s.components && s.components.sound) {
+            s.components.sound.playSound();
+          }
+}
+
+
+      }
+    }
+
+    function shuffleAndRearrange() {
+      const shuffled = shuffleArray(fixedPositions3D.slice());
+      buttons.forEach((btn,idx) => {
+        const p = shuffled[idx];
+        btn.setAttribute('position',`${p.x} ${p.y} ${p.z}`);
+      });
+    }
+
+    function showPopup(elapsed) {
+      pinpad.setAttribute('visible', false);
+      deleteBtn.setAttribute('visible', false);
+      confirmBtn.setAttribute('visible', false);
+      confirmPopup.setAttribute('visible', true);
+      document.getElementById('popupMode').setAttribute('value',
+              `Mode: ${isBaseline ? 'Baseline 2D' : (isDynamic ? 'Dynamic' : 'Fixed')}`
+      );
+      document.getElementById('popupTime').setAttribute('value',
+              `Time: ${elapsed} ms`
+      );
+      document.getElementById('popupDeletes').setAttribute('value',
+              `Deletes: ${deleteCount}`
+      );
+
+
+      // 更新最后一次记录数据
+      lastLog.timeMs = elapsed;
+      lastLog.deletes = deleteCount;
+      lastLog.pin = inputPIN;
+      lastLog.success = (inputPIN === targetPIN);
+    }
+
+
+
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function addHoverEffect(el) {
+      const normal = el.getAttribute('color'),
+            hover  = shadeColor(normal,20);
+      el.addEventListener('mouseenter', () => el.setAttribute('color',hover));
+      el.addEventListener('mouseleave', () => el.setAttribute('color',normal));
+    }
+
+    function shadeColor(color, percent) {
+      const f = parseInt(color.slice(1),16),
+            t = percent<0?0:255,
+            p = percent<0? -percent:percent,
+            R = f>>16, G = f>>8&0xFF, B = f&0xFF,
+            r = Math.round((t-R)*p/100+R),
+            g = Math.round((t-G)*p/100+G),
+            b = Math.round((t-B)*p/100+B);
+      return `#${(0x1000000 + r*0x10000 + g*0x100 + b).toString(16).slice(1)}`;
+    }
+
+    function showErrorPopup() {
+      errorPopup.setAttribute('visible', true);
+      inputPIN = "";
+      status.setAttribute('value', "PIN: ");
+      setTimeout(() => {
+        errorPopup.setAttribute('visible', false);
+      }, 2000); // 显示 2 秒
+    }
+
+
+
+
+    // 导出 CSV 功能
+    exportBtn.addEventListener('click', () => {
+      if (logs.length === 0) {
+        alert('No data to export.');
+        return;
+      }
+      // 构造 CSV
+
+      const header = ['mode','timeMs','deletes','pin','success','timestamp'];
+      const rows = logs.map(r => [r.mode, r.timeMs, r.deletes, r.pin, r.success, r.timestamp]);
+
+
+      let csv = header.join(',') + '\n'
+              + rows.map(r => r.join(',')).join('\n');
+      // 创建下载
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'experiment_logs.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+  </script>
+
+  <!--  Unlock Audio Button (Non-VR HTML Button) -->
+  <button id="unlockAudioBtn"
+          style="position: absolute; bottom: 10px; left: 10px; z-index: 9999; padding: 10px 15px; background-color: orange; color: white; border: none; border-radius: 5px; font-size: 14px;">
+    🔊 Enable Sound
+  </button>
+
+  <script>
+    // HTML 按钮解锁音频权限
+
+    document.getElementById('unlockAudioBtn').addEventListener('click', () => {
+      const clickSfx = document.querySelector('#clickSfx');
+      const successSfx = document.querySelector('#successSfx');
+
+      // 播放一次空音频以解锁 AudioContext
+      if (clickSfx && clickSfx.components && clickSfx.components.sound) {
+        clickSfx.components.sound.playSound();
+      }
+      if (successSfx && successSfx.components && successSfx.components.sound) {
+        successSfx.components.sound.playSound();
+      }
+
+      // —— 新增：恢复 A-Frame 的 AudioContext ——
+      const scene = document.querySelector('a-scene');
+      if (scene && scene.systems && scene.systems.sound && scene.systems.sound.context) {
+        scene.systems.sound.context.resume();
+      }
+
+      // 解锁后隐藏按钮
+      document.getElementById('unlockAudioBtn').style.display = 'none';
+
+      alert("Audio is now unlocked. You can enter VR mode.");
+    });
+
+
+  </script>
+
+</body>
+</html>
+
